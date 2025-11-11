@@ -159,4 +159,3 @@ def db_connect():
                   r'Electricity\Ongoing\DCVolt\01 PJVS\04 Measurements\ZENER.db'
     db_connection = sqlite3.connect(db_path)
     return db_connection
-

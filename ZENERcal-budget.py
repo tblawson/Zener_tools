@@ -8,11 +8,7 @@ A script to analyse PJVS ZENERcal data. This script relies on functions in ZENER
 a list of .csv files relating to one particular tap of one particular zener, identified by its short-form
 serial number (last 4 digits).
     Tim Lawson,
-    18/12/2024.
-
-TO DO:
-    1. Add database functionality
-    2. Add 2nd processing step to obtain predicted value from several file results.
+    29/08/2025.
 """
 
 # These values aren't needed if not applying a gain correction.
@@ -109,7 +105,7 @@ for file in filenames:  # Each file
             # Create list of (t, Vdvm) pairs:
             for t, Vdvm in zip(dataset[file][reversal_block]['t'], dataset[file][reversal_block]['Vdvm']):
                 V_duc = V_pjvs - Vdvm
-                V_duc_resid = V_duc - V_nom*pol  # Correct Vnom for polarity!
+                V_duc_resid = V_duc - V_nom * pol  # Correct Vnom for polarity!
                 values = f"'{file}',{pol},{t},{V_pjvs},{V_duc},{V_duc_resid},{DC_chk_slope},'{DC_chk_OK}'"
                 query = f"INSERT OR REPLACE INTO Raw_Meas ({headings}) VALUES ({values});"
                 print(f"Writing query:\t{query}")
@@ -140,7 +136,7 @@ for file in filenames:  # Each file
     approach ignores uncertainty information contained in each voltage measurement, arising from the DVM gain
     correction. In practice, the contribution of the gain correction uncertainty is only of the order 1e-15 V (1e-6 nV!)
     Since this is negligible, it's probably best to just use an ordinary least squares fit here (a la NIST).
-    
+
     GTC's type-B fit algorithm probably double-counts some of the uncertainty, so this contribution is ignored.
     '''
     # Positive V's:
@@ -150,7 +146,7 @@ for file in filenames:  # Each file
 
     V_pos1_duc = [V_pos1_pjvs - V for V in dataset[file]['data_pos1']['Vdvm']]  # DUC pos V-readings (float)
     V_pos2_duc = [V_pos2_pjvs - V for V in dataset[file]['data_pos2']['Vdvm']]  # DUC pos V-readings (float)
-    V_pos_duc = V_pos1_duc + V_pos2_duc # Consolidate Vpos data for fitting,
+    V_pos_duc = V_pos1_duc + V_pos2_duc  # Consolidate Vpos data for fitting,
     intercept_pos_a, slope_pos_a = GTC.ta.line_fit(rel_t_pos, V_pos_duc).a_b  # (ureals)
     c_pos_a = GTC.result(intercept_pos_a, 'c_pos_a')  # Adding label, so it can be identified in the budget
     m_pos_a = GTC.result(slope_pos_a, 'm_pos_a')  # Adding label, so it can be identified in the budget
@@ -162,22 +158,22 @@ for file in filenames:  # Each file
 
     V_neg1_duc = [V_neg1_pjvs - V for V in dataset[file]['data_neg1']['Vdvm']]  # DUC neg V-readings (float)
     V_neg2_duc = [V_neg2_pjvs - V for V in dataset[file]['data_neg2']['Vdvm']]  # DUC neg V-readings (float)
-    V_neg_duc = V_neg1_duc + V_neg2_duc # Consolidate Vneg data for fitting,
+    V_neg_duc = V_neg1_duc + V_neg2_duc  # Consolidate Vneg data for fitting,
     intercept_neg_a, slope_neg_a = GTC.ta.line_fit(rel_t_neg, V_neg_duc).a_b  # (ureals)
     c_neg_a = GTC.result(intercept_neg_a, 'c_neg_a')  # Adding label, so it can be identified in the budget
     m_neg_a = GTC.result(slope_neg_a, 'm_neg_a')  # Adding label, so it can be identified in the budget
 
     # ------- RESULTS ------- :
     # Intercepts (+,-) both occur at t = t_av (rel_t_neg = rel_t_pos = 0):
-    mean_v_a = (c_pos_a - c_neg_a)/2
-    mean_v = mean_v_a + typeBs['V_f']['u_real'] + typeBs['V_L']['u_real']\
+    mean_v_a = (c_pos_a - c_neg_a) / 2
+    mean_v = mean_v_a + typeBs['V_f']['u_real'] + typeBs['V_L']['u_real'] \
              + typeBs['V_0']['u_real'] + typeBs['V_C']['u_real'] + typeBs['V_l']['u_real']
     dataset[file]['Vduc'] = mean_v  # Adding Vduc (at t_av) to dataset
     mean_v_k = GTC.rp.k_factor(mean_v.df)
-    mean_v_expu = mean_v_k*mean_v.u
+    mean_v_expu = mean_v_k * mean_v.u
 
     # Mean slope of pos and neg data:
-    mean_drift_a = (m_pos_a + m_neg_a)/2
+    mean_drift_a = (m_pos_a + m_neg_a) / 2
     dataset[file]['drift'] = mean_drift_a  # Adding mean drift to dataset
 
     # Predicted values at start (i.e. t = 0, NOT at t_av):
@@ -185,11 +181,11 @@ for file in filenames:  # Each file
     V_neg_0_a = slope_neg_a * (0 - t_av) + intercept_neg_a
 
     # Thermal offset at t = 0:
-    th_offset_0_a = (V_pos_0_a + V_neg_0_a)/2
+    th_offset_0_a = (V_pos_0_a + V_neg_0_a) / 2
     dataset[file]['offset_0'] = th_offset_0_a
 
     # Thermal offset at t_av:
-    th_offset_av_a = (c_pos_a + c_neg_a)/2
+    th_offset_av_a = (c_pos_a + c_neg_a) / 2
     dataset[file]['offset_tav'] = th_offset_av_a
 
     print(f'\n\tPos V(t=0) = {V_pos_0_a}')
@@ -243,7 +239,7 @@ for file in filenames:  # Each file
     for c in u_components:
         sens = GTC.rp.sensitivity(mean_v_a, c)
         comp = GTC.component(mean_v_a, c)
-        sum_comp_sq += comp*comp
+        sum_comp_sq += comp * comp
         line = f'{c.label:12s}\t{c.u:.2e}\t{c.df:4.1f}\t{sens:<9.2g}\t{comp:1.2e}'
         print(line)
     print(f'\tTotal std uncert (type A) = {math.sqrt(sum_comp_sq):.3g}')
@@ -302,7 +298,7 @@ for c in u_components:
     print(line)
 print(f'\tTotal std uncert = {math.sqrt(sum_comp_sq):.3g}')
 cov_fact = GTC.rp.k_factor(Vduc_tab.df)
-Exp_U = cov_fact*Vduc_tab.u
+Exp_U = cov_fact * Vduc_tab.u
 print(f'\tTotal Exp uncert = {Exp_U:.3g}, k = {cov_fact:.2f}')
 
 # Update database and tidy up:
