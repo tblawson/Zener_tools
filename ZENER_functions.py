@@ -14,18 +14,24 @@ ZIP_DIR ='C:/Users/t.lawson/Callaghan Innovation/ORG-MSL [MSL] - Electricity/Ong
           'ZENERcal/ZENERcal_data/zener/2024_11(Nov.)/19_(Tue)/RAW-data-241119-0823.zip'
 
 DC_CHK_STATUS = {'FALSE': 1, 'TRUE': 0}
-POW_STAT = {'ON': 1, 'OFF': 0}
+POW_STAT = {'ON': 1, 'OFF': 0, 'RF': -1}
 
 
 def parse_filepath(filepath):
     """
     Parse filepath for Serial num, tap name
-    :param filepath: (string) e.g.: '2024_06(Jun.)/07_(Fri)/5103_10V_10V_240607-0915.csv'
+    :param filepath: (string) e.g.: '2024_06(Jun.)/07_(Fri)/5103_10V_10V_240607-0915.csv' or
+    2024_11(Nov.)/14_(Thu)/'1544_ch1_zero_0V_241114-1154.csv'
     :return: (serial num, tap_name), e.g.: ('5103', '10V')
     """
-    file = filepath.split('/')[-1]  # last part
+    file = filepath.split('/')[-1]  # E.g.: '5103_10V_10V_240607-0915.csv' or '1544_ch1_zero_0V_241114-1154.csv'
     fileparts = file.split('_')
-    return fileparts[0], fileparts[1]  # Serial num, tap name
+    ser_num = fileparts[0]
+    if fileparts[2] == 'zero':
+        tap_name = '-'.join(fileparts[1:3])
+    else:
+        tap_name = fileparts[1]
+    return ser_num, tap_name
 
 
 def select_raw_files(zip_archive):
@@ -109,8 +115,8 @@ def read_raw_data():
             if len(row) <= 2:  # Skip header and empty rows
                 if row[0] == 'Scanner channel:':  # ... except these!
                     all_data[file]['scanner_ch'] = int(row[1].split('-')[1].strip('Ch.'))
-                if row[0] == 'Zener power:':
-                    all_data[file]['pow_stat'] = POW_STAT[row[1].split(' ')[1]]  # 'ON'=1, 'OFF'=0
+                if row[0] == 'Zener power:':  # Possible values: 'POWER ON', 'POWER OFF', 'RF', 'no RF'
+                    all_data[file]['pow_stat'] = POW_STAT[row[1].split(' ')[-1]]  # 'ON'=1, 'OFF'=0
                 continue
             if row[0].startswith('Vpjvs='):  # Update on each 'polarity block'
                 reversal_block_count += 1
@@ -138,17 +144,24 @@ def parse_filename(s):
                'ssss_TTT_VVV_yymmdd-HHSS' where 'ssss' is the last 4 digits of the zener serial-number;
                'TTT' is the tap name; 'VVV' is the tap voltage and 'yymmdd-HHSS' is the date:
                 (year, month, date, hour, second).
+                NOTE: The ZENERcal user must avoid using '_'s within descriptors for serial numbers or tap names
+                as this character is reserved as a delimiter between types of information!
     :return: (dict) A dictionary that holds the serial number, tap name, tap voltage and date-time.
     """
     descriptor = {}  # dict to hold file info
     path_components = s.split('/')  # s = path_1/path_2/filename
     filename = path_components[-1]
     filename_components = filename.split('_')  # =[<sn>,<tap>,<tap-V>,<datetime>]
-    descriptor['serial_num'] = int(filename_components[0])  # Treat as numeric (even though it's a 'name')
-    descriptor['tap_name'] = filename_components[1]
-    tap_v_str = filename_components[2]
+    descriptor['serial_num'] = filename_components[0]
+    if filename_components[2] == 'zero':  # This is a scanner channel zero (tap name includes '_'!)
+        descriptor['tap_name'] = '-'.join(filename_components[1:3])
+        tap_v_str = filename_components[3]
+        timestamp = dt.datetime.strptime(filename_components[4].rstrip('.csv'), '%y%m%d-%H%M')
+    else:
+        descriptor['tap_name'] = filename_components[1]
+        tap_v_str = filename_components[2]
+        timestamp = dt.datetime.strptime(filename_components[3].rstrip('.csv'), '%y%m%d-%H%M')
     descriptor['tap_v'] = float(tap_v_str.rstrip('V').replace(',', '.'))
-    timestamp = dt.datetime.strptime(filename_components[3].rstrip('.csv'), '%y%m%d-%H%M')
     descriptor['date_time'] = timestamp  # String representation of a datetime object
     return descriptor
 
