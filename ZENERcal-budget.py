@@ -82,7 +82,7 @@ for typeB, label in type_B_labels.items():
 for file in filenames:  # Each file
     filename = file
     file_data = Z_fns.parse_filename(file)
-    print(f'\n____ {filename} ____\n')
+    print(f'\n\n\n____ {filename} ____\n')
     for key, value in file_data.items():
         print(f'\t{key}: {value}')
     dataset_length = len(dataset[file]['data_pos1']['t'] +
@@ -167,7 +167,7 @@ for file in filenames:  # Each file
     # Intercepts (+,-) both occur at t = t_av (rel_t_neg = rel_t_pos = 0):
     mean_v_a = (c_pos_a - c_neg_a) / 2
     mean_v = mean_v_a + typeBs['V_f']['u_real'] + typeBs['V_L']['u_real'] \
-             + typeBs['V_0']['u_real'] + typeBs['V_C']['u_real'] + typeBs['V_l']['u_real']
+        + typeBs['V_0']['u_real'] + typeBs['V_C']['u_real'] + typeBs['V_l']['u_real']
     dataset[file]['Vduc'] = mean_v  # Adding Vduc (at t_av) to dataset
     mean_v_k = GTC.rp.k_factor(mean_v.df)
     mean_v_expu = mean_v_k * mean_v.u
@@ -198,12 +198,15 @@ for file in filenames:  # Each file
 
     if db_write:
         # Write to "Conditions_Results" table.
-        sn_2_make_model = {5103: 'Fluke 732B',
-                           5203: 'Fluke 732B',
-                           5303: 'Fluke 732B',
-                           5403: 'Fluke 732B',
-                           5003: 'Fluke 732A',
-                           3010: 'Fluke 732C'
+        sn_2_make_model = {'5103': 'Fluke 732B',
+                           '5203': 'Fluke 732B',
+                           '5303': 'Fluke 732B',
+                           '5403': 'Fluke 732B',
+                           '5003': 'Fluke 732A',
+                           '3010': 'Fluke 732C',
+                           'U3212I18': 'Transmille 3310A',
+                           'U3213I18': 'Transmille 3310A',
+                           '1544': 'Dataproof 320B'
                            }
         headings = 'Filename,Archive,Date_Time,Make_Model,Serial_Num,Tap_Name,Tap_Value,Scanner_Ch,Power_Stat,' \
                    'Vduc,Unoise,Vcsu,Vdof,Vk,V_ExpU,' \
@@ -216,7 +219,7 @@ for file in filenames:  # Each file
         tap_v = file_data['tap_v']
         scan_ch = dataset[file]['scanner_ch']
         pow_stat = dataset[file]['pow_stat']
-        values = f"'{file}','{zip_dir}','{d_t}','{make_mod}',{s_n},'{tap_n}',{tap_v},{scan_ch},{pow_stat}," \
+        values = f"'{file}','{zip_dir}','{d_t}','{make_mod}','{s_n}','{tap_n}',{tap_v},{scan_ch},{pow_stat}," \
                  f"{mean_v.x},{mean_v_a.u},{mean_v.u},{mean_v.df},{mean_v_k},{mean_v_expu}," \
                  f"{th_offset_av_a.x},{th_offset_av_a.u},{th_offset_av_a.df}," \
                  f"{mean_drift_a.x},{mean_drift_a.u},{mean_drift_a.df}"
