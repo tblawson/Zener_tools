@@ -15,7 +15,17 @@ ZIP_DIR ='C:/Users/t.lawson/Callaghan Innovation/ORG-MSL [MSL] - Electricity/Ong
 
 DC_CHK_STATUS = {'FALSE': 1, 'TRUE': 0}
 POW_STAT = {'ON': 1, 'OFF': 0, 'RF': -1}
-
+SN_2_MAKE_MODEL = {'5103': 'Fluke 732B',
+                   '5203': 'Fluke 732B',
+                   '5303': 'Fluke 732B',
+                   '5403': 'Fluke 732B',
+                   '5003': 'Fluke 732A',
+                   '3010': 'Fluke 732C',
+                   '2I18': 'Transmille 3310A',  # U3212I18
+                   '3I18': 'Transmille 3310A',  # U3213I18
+                   '1544': 'Dataproof 320B'
+                   }
+# TAPV2TAPNAME = {0.0: 'Zero', 0.1: '0,1V', 1: '1V', 1.018: '1,018V', 10: '10V'}
 
 def parse_filepath(filepath):
     """

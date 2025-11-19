@@ -67,22 +67,16 @@ type_B_labels = {'V_f': 'freq-stab',
                  'V_C': 'cert-offset',
                  'V_l': 'lead-res'}
 for typeB, label in type_B_labels.items():
-    query = f"SELECT * FROM TypeB_Uncerts WHERE label='{label}' ORDER BY Valid_Date DESC LIMIT 1;"
+    query = f"SELECT * FROM TypeB WHERE label='{label}' ORDER BY Valid_Date DESC LIMIT 1;"
     curs.execute(query)
     row = curs.fetchone()  # single-row fetch (rather than fetchall()'s multi-row fetch)
     typeBs[typeB] = {'id': row[0], 'val': row[3], 'unc': row[4], 'dof': row[5], 'label': type_B_labels[typeB],
                      'u_real': GTC.ureal(row[3], row[4], row[5], type_B_labels[typeB])}
 
-# V_f = GTC.ureal(0, 1e-9, 8, 'freq-stab')  # Microwave frequency stability. 1e-12*Vduc_ta.x
-# V_L = GTC.ureal(0, 10e-9, 8, 'bias-I-leak')  # Bias-I leakage (shifts position on V-step). 5e-16
-# V_0 = GTC.ureal(0, 30e-9, 8, 'scanner-zero')  # Scanner zero (worst case)
-# V_C = GTC.ureal(-1.09e-9, 4.5e-9, 8, 'cert-offset')  # NIST certification offset correction.
-# V_l = GTC.ureal(0, 1e-16, 8, 'lead-res')  # Lead resistance + DVM input-Z.
-
 for file in filenames:  # Each file
     filename = file
     file_data = Z_fns.parse_filename(file)
-    print(f'\n\n\n____ {filename} ____\n')
+    print(f'\n____ {filename} ____\n')
     for key, value in file_data.items():
         print(f'\t{key}: {value}')
     dataset_length = len(dataset[file]['data_pos1']['t'] +
@@ -92,7 +86,7 @@ for file in filenames:  # Each file
     print(f'Dataset length: {dataset_length}')
 
     if db_write:
-        # Write to "Raw_Meas" table.
+        # Write to "RawMeas" table.
         headings = 'Filename,Polarity,t_mins,Vpjvs,Vduc,Vduc_resid,DC_chk_slope, DC_chk_OK'
         V_nom = file_data['tap_v']
         for reversal_block in ('data_pos1', 'data_neg1', 'data_pos2', 'data_neg2'):  # dataset[file].keys()
@@ -107,7 +101,7 @@ for file in filenames:  # Each file
                 V_duc = V_pjvs - Vdvm
                 V_duc_resid = V_duc - V_nom * pol  # Correct Vnom for polarity!
                 values = f"'{file}',{pol},{t},{V_pjvs},{V_duc},{V_duc_resid},{DC_chk_slope},'{DC_chk_OK}'"
-                query = f"INSERT OR REPLACE INTO Raw_Meas ({headings}) VALUES ({values});"
+                query = f"INSERT OR REPLACE INTO RawMeas ({headings}) VALUES ({values});"
                 print(f"Writing query:\t{query}")
                 curs.execute(query)
 
@@ -197,17 +191,8 @@ for file in filenames:  # Each file
     print(f'\tThermal_offset (t=t_av) = {th_offset_av_a:3e}\n')
 
     if db_write:
-        # Write to "Conditions_Results" table.
-        sn_2_make_model = {'5103': 'Fluke 732B',
-                           '5203': 'Fluke 732B',
-                           '5303': 'Fluke 732B',
-                           '5403': 'Fluke 732B',
-                           '5003': 'Fluke 732A',
-                           '3010': 'Fluke 732C',
-                           'U3212I18': 'Transmille 3310A',
-                           'U3213I18': 'Transmille 3310A',
-                           '1544': 'Dataproof 320B'
-                           }
+        # Write to "Results" table.
+        sn_2_make_model = Z_fns.SN_2_MAKE_MODEL
         headings = 'Filename,Archive,Date_Time,Make_Model,Serial_Num,Tap_Name,Tap_Value,Scanner_Ch,Power_Stat,' \
                    'Vduc,Unoise,Vcsu,Vdof,Vk,V_ExpU,' \
                    'Offset,Offset_u,Offset_df,' \
@@ -223,16 +208,16 @@ for file in filenames:  # Each file
                  f"{mean_v.x},{mean_v_a.u},{mean_v.u},{mean_v.df},{mean_v_k},{mean_v_expu}," \
                  f"{th_offset_av_a.x},{th_offset_av_a.u},{th_offset_av_a.df}," \
                  f"{mean_drift_a.x},{mean_drift_a.u},{mean_drift_a.df}"
-        query = f"INSERT OR REPLACE INTO Conditions_Results ({headings}) VALUES ({values});"
+        query = f"INSERT OR REPLACE INTO Results ({headings}) VALUES ({values});"
         # print(f"Writing query:\t{query}")
         curs.execute(query)
 
-        # Write to “Type_B__Conds_Results” joining table:
+        # Write to “TypeB_Results” joining table:
         headings = 'Filename,Type_B_Id'
         for B_key in typeBs.keys():
             B_id = typeBs[B_key]['id']
             values = f"'{file}',{B_id}"
-            query = f"INSERT OR REPLACE INTO Type_B__Conds_Results ({headings}) VALUES ({values});"
+            query = f"INSERT OR REPLACE INTO TypeB_Results ({headings}) VALUES ({values});"
             curs.execute(query)
 
     # Budget for mean V:
