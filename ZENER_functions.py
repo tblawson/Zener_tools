@@ -25,7 +25,11 @@ SN_2_MAKE_MODEL = {'5103': 'Fluke 732B',
                    '3I18': 'Transmille 3310A',  # U3213I18
                    '1544': 'Dataproof 320B'
                    }
-# TAPV2TAPNAME = {0.0: 'Zero', 0.1: '0,1V', 1: '1V', 1.018: '1,018V', 10: '10V'}
+
+
+def fix_scanner_tap_name(token_lst):
+    ch_num = int(token_lst[1].lstrip('ch'))
+    return f'ch{ch_num:02d}'
 
 def parse_filepath(filepath):
     """
@@ -35,10 +39,11 @@ def parse_filepath(filepath):
     :return: (serial num, tap_name), e.g.: ('5103', '10V')
     """
     file = filepath.split('/')[-1]  # E.g.: '5103_10V_10V_240607-0915.csv' or '1544_ch1_zero_0V_241114-1154.csv'
-    fileparts = file.split('_')
+    fileparts = file.split('_')  # E.g.: ['5103', '10V', '10V' '240607-0915.csv']
     ser_num = fileparts[0]
-    if fileparts[2] == 'zero':
-        tap_name = '-'.join(fileparts[1:3])
+    if fileparts[2] == 'zero' or fileparts[3] == '0V':  # Scanner zero measurements
+        tap_name = fix_scanner_tap_name(fileparts)  # E.g.: 'ch1_zero' --> 'ch01'
+        # tap_name = '-'.join(fileparts[1:3])
     else:
         tap_name = fileparts[1]
     return ser_num, tap_name
@@ -91,7 +96,7 @@ def select_raw_files(zip_archive):
 
 def read_raw_data():
     """
-    Read-in raw data.
+    Read-in raw data from a zip archive as a dict.
     Each dict value is a dict with two items: 'data_pos' and 'data_neg'.
     The value of each of these is another lower-level dict with the following structure:
         {'Vpjvs': <float>>, 't': [<list of floats>], 'Vdvm': [<list of floats>]}
@@ -108,8 +113,15 @@ def read_raw_data():
     for file in file_list:
         path = zipp.Path(zip_arch, at=file)  # zipp.Path object needed to read raw data as TEXT (not bytes)
         lines_list = path.read_text(encoding='latin_1').split('\n')  # NOTE: latin_1 encoding! (not ascii or UTF-8!)
-
-        all_data[file] = {'scanner_ch': 0, 'pow_stat': 0,
+        # Each item in lines_list is a string representing each row.
+        # Each comma-separated sub-string in a 'row string' represents a cell value.
+        make_model_sn = lines_list[1].split('|')  # Cell A2
+        # print(f'\nmake_model_sn: {lines_list}')
+        make = make_model_sn[0].strip()
+        model = make_model_sn[1].strip().split()[0]
+        make_model = ' '.join([make, model])
+        sn = make_model_sn[2].strip()
+        all_data[file] = {'make_model': make_model, 'sn': sn, 'scanner_ch': 0, 'pow_stat': 0,
                           'data_pos1': {'Vpjvs': 0.0, 'DC_chk_slope': 0.0, 'DC_chk_OK': '',
                                         'pol': 1, 't': [], 'Vdvm': []},
                           'data_neg1': {'Vpjvs': 0.0, 'DC_chk_slope': 0.0, 'DC_chk_OK': '',
@@ -158,22 +170,26 @@ def parse_filename(s):
                 as this character is reserved as a delimiter between types of information!
     :return: (dict) A dictionary that holds the serial number, tap name, tap voltage and date-time.
     """
-    descriptor = {}  # dict to hold file info
+    file_data = {}  # dict to hold file info
     path_components = s.split('/')  # s = path_1/path_2/filename
     filename = path_components[-1]
     filename_components = filename.split('_')  # =[<sn>,<tap>,<tap-V>,<datetime>]
-    descriptor['serial_num'] = filename_components[0]
+    file_data['serial_num'] = filename_components[0][-4:]  # last 4 chars
     if filename_components[2] == 'zero':  # This is a scanner channel zero (tap name includes '_'!)
-        descriptor['tap_name'] = '-'.join(filename_components[1:3])
+        ch_num = int(filename_components[1].lstrip('ch'))
+        file_data['tap_name'] = f'ch{ch_num:02d}'  # '-'.join(filename_components[1:3])
         tap_v_str = filename_components[3]
         timestamp = dt.datetime.strptime(filename_components[4].rstrip('.csv'), '%y%m%d-%H%M')
-    else:
-        descriptor['tap_name'] = filename_components[1]
+    elif filename_components[1] == 'tap1':
+        # Set tap_name to match tap-voltage string
+        file_data['tap_name'] = filename_components[2]
+    else:  # Typical zener reference
+        file_data['tap_name'] = filename_components[1]
         tap_v_str = filename_components[2]
         timestamp = dt.datetime.strptime(filename_components[3].rstrip('.csv'), '%y%m%d-%H%M')
-    descriptor['tap_v'] = float(tap_v_str.rstrip('V').replace(',', '.'))
-    descriptor['date_time'] = timestamp  # String representation of a datetime object
-    return descriptor
+    file_data['tap_v'] = float(tap_v_str.rstrip('V').replace(',', '.'))
+    file_data['date_time'] = timestamp  # String representation of a datetime object
+    return file_data
 
 
 def db_connect():
