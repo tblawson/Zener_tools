@@ -140,7 +140,7 @@ Write to the relevant database tables:
 '''
 response = input('\nConfirm commit to database (y,n)?: ')
 if response == 'y':
-    comment = input('Optional comment for this prediction (e.g.: Value for AK): ')
+    comment = input('Optional comment for this prediction (e.g.: Value for calibration ...): ')
 
     print('\nWriting prediction to database ...')
 

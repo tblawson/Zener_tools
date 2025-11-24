@@ -60,29 +60,28 @@ if input('Write to ZENER.db database (y,n)? ') == 'y':
 
 # Type B's:
 # Extract most recent value of each contribution from db.
-typeBs = {}
-type_B_labels = {'V_f': 'freq-stab',
+all_typeBs = {}
+type_B_labels = {'V_f': 'freq-stab',  # typeB: label
                  'V_L': 'bias-I-leak',
                  'V_0': 'scanner-zero',
                  'V_C': 'cert-offset',
                  'V_l': 'lead-res'}
 for typeB, label in type_B_labels.items():
-    query = f"SELECT * FROM TypeB WHERE label='{label}' ORDER BY Valid_Date DESC LIMIT 1;"
+    query = f"SELECT * FROM TypeB WHERE label='{label}' ORDER BY Valid_Date DESC LIMIT 1;"  # Most recent version
     curs.execute(query)
     row = curs.fetchone()  # single-row fetch (rather than fetchall()'s multi-row fetch)
-    typeBs[typeB] = {'id': row[0], 'val': row[3], 'unc': row[4], 'dof': row[5], 'label': type_B_labels[typeB],
+    all_typeBs[typeB] = {'id': row[0], 'val': row[3], 'unc': row[4], 'dof': row[5], 'label': type_B_labels[typeB],
                      'u_real': GTC.ureal(row[3], row[4], row[5], type_B_labels[typeB])}
 
-for file in filenames:  # Each file
-    filename = file
-    file_data = Z_fns.parse_filename(file)
+for filename in filenames:  # Each file
+    file_data = Z_fns.parse_filename(filename)
     print(f'\n____ {filename} ____\n')
     for key, value in file_data.items():
         print(f'\t{key}: {value}')
-    dataset_length = len(dataset[file]['data_pos1']['t'] +
-                         dataset[file]['data_neg1']['t'] +
-                         dataset[file]['data_pos2']['t'] +
-                         dataset[file]['data_neg2']['t'])
+    dataset_length = len(dataset[filename]['data_pos1']['t'] +
+                         dataset[filename]['data_neg1']['t'] +
+                         dataset[filename]['data_pos2']['t'] +
+                         dataset[filename]['data_neg2']['t'])
     print(f'Dataset length: {dataset_length}')
 
     if db_write:
@@ -91,23 +90,23 @@ for file in filenames:  # Each file
         V_nom = file_data['tap_v']
         for reversal_block in ('data_pos1', 'data_neg1', 'data_pos2', 'data_neg2'):  # dataset[file].keys()
             print(reversal_block)
-            pol = dataset[file][reversal_block]['pol']
-            V_pjvs = dataset[file][reversal_block]['Vpjvs']
-            DC_chk_slope = dataset[file][reversal_block]['DC_chk_slope']
-            DC_chk_OK = dataset[file][reversal_block]['DC_chk_OK']
+            pol = dataset[filename][reversal_block]['pol']
+            V_pjvs = dataset[filename][reversal_block]['Vpjvs']
+            DC_chk_slope = dataset[filename][reversal_block]['DC_chk_slope']
+            DC_chk_OK = dataset[filename][reversal_block]['DC_chk_OK']
             # print(f'{reversal_block}: Vpjvs={V_pjvs}, DC_chk_slope={DC_chk_slope} uV/mA, DC_chk_OK={DC_chk_OK}.')
             # Create list of (t, Vdvm) pairs:
-            for t, Vdvm in zip(dataset[file][reversal_block]['t'], dataset[file][reversal_block]['Vdvm']):
+            for t, Vdvm in zip(dataset[filename][reversal_block]['t'], dataset[filename][reversal_block]['Vdvm']):
                 V_duc = V_pjvs - Vdvm
                 V_duc_resid = V_duc - V_nom * pol  # Correct Vnom for polarity!
-                values = f"'{file}',{pol},{t},{V_pjvs},{V_duc},{V_duc_resid},{DC_chk_slope},'{DC_chk_OK}'"
+                values = f"'{filename}',{pol},{t},{V_pjvs},{V_duc},{V_duc_resid},{DC_chk_slope},'{DC_chk_OK}'"
                 query = f"INSERT OR REPLACE INTO RawMeas ({headings}) VALUES ({values});"
                 print(f"Writing query:\t{query}")
                 curs.execute(query)
 
     # Times: Don't care about the DC check info here, so consolidate time data by polarity.
-    t_pos = dataset[file]['data_pos1']['t'] + dataset[file]['data_pos2']['t']
-    t_neg = dataset[file]['data_neg1']['t'] + dataset[file]['data_neg2']['t']
+    t_pos = dataset[filename]['data_pos1']['t'] + dataset[filename]['data_pos2']['t']
+    t_neg = dataset[filename]['data_neg1']['t'] + dataset[filename]['data_neg2']['t']
     t_all = t_pos + t_neg
     '''
     The mean time t_av doesn't need to be a ureal, since its only purpose is to define a reference time for the
@@ -134,41 +133,58 @@ for file in filenames:  # Each file
     GTC's type-B fit algorithm probably double-counts some of the uncertainty, so this contribution is ignored.
     '''
     # Positive V's:
-    V_pos1_pjvs = dataset[file]['data_pos1']['Vpjvs']
-    V_pos2_pjvs = dataset[file]['data_pos2']['Vpjvs']
+    V_pos1_pjvs = dataset[filename]['data_pos1']['Vpjvs']
+    V_pos2_pjvs = dataset[filename]['data_pos2']['Vpjvs']
     print(f'V_pos1_pjvs = {V_pos1_pjvs}; V_pos2_pjvs = {V_pos2_pjvs}')
 
-    V_pos1_duc = [V_pos1_pjvs - V for V in dataset[file]['data_pos1']['Vdvm']]  # DUC pos V-readings (float)
-    V_pos2_duc = [V_pos2_pjvs - V for V in dataset[file]['data_pos2']['Vdvm']]  # DUC pos V-readings (float)
+    V_pos1_duc = [V_pos1_pjvs - V for V in dataset[filename]['data_pos1']['Vdvm']]  # DUC pos V-readings (float)
+    V_pos2_duc = [V_pos2_pjvs - V for V in dataset[filename]['data_pos2']['Vdvm']]  # DUC pos V-readings (float)
     V_pos_duc = V_pos1_duc + V_pos2_duc  # Consolidate Vpos data for fitting,
     intercept_pos_a, slope_pos_a = GTC.ta.line_fit(rel_t_pos, V_pos_duc).a_b  # (ureals)
     c_pos_a = GTC.result(intercept_pos_a, 'c_pos_a')  # Adding label, so it can be identified in the budget
     m_pos_a = GTC.result(slope_pos_a, 'm_pos_a')  # Adding label, so it can be identified in the budget
 
     # Negative V's
-    V_neg1_pjvs = dataset[file]['data_neg1']['Vpjvs']
-    V_neg2_pjvs = dataset[file]['data_neg2']['Vpjvs']
+    V_neg1_pjvs = dataset[filename]['data_neg1']['Vpjvs']
+    V_neg2_pjvs = dataset[filename]['data_neg2']['Vpjvs']
     print(f'V_neg1_pjvs = {V_neg1_pjvs}; V_neg2_pjvs = {V_neg2_pjvs}')
 
-    V_neg1_duc = [V_neg1_pjvs - V for V in dataset[file]['data_neg1']['Vdvm']]  # DUC neg V-readings (float)
-    V_neg2_duc = [V_neg2_pjvs - V for V in dataset[file]['data_neg2']['Vdvm']]  # DUC neg V-readings (float)
+    V_neg1_duc = [V_neg1_pjvs - V for V in dataset[filename]['data_neg1']['Vdvm']]  # DUC neg V-readings (float)
+    V_neg2_duc = [V_neg2_pjvs - V for V in dataset[filename]['data_neg2']['Vdvm']]  # DUC neg V-readings (float)
     V_neg_duc = V_neg1_duc + V_neg2_duc  # Consolidate Vneg data for fitting,
     intercept_neg_a, slope_neg_a = GTC.ta.line_fit(rel_t_neg, V_neg_duc).a_b  # (ureals)
     c_neg_a = GTC.result(intercept_neg_a, 'c_neg_a')  # Adding label, so it can be identified in the budget
     m_neg_a = GTC.result(slope_neg_a, 'm_neg_a')  # Adding label, so it can be identified in the budget
 
-    # ------- RESULTS ------- :
+    '''
+    ------- RESULTS ------- :
+    '''
+
     # Intercepts (+,-) both occur at t = t_av (rel_t_neg = rel_t_pos = 0):
     mean_v_a = (c_pos_a - c_neg_a) / 2
-    mean_v = mean_v_a + typeBs['V_f']['u_real'] + typeBs['V_L']['u_real'] \
-        + typeBs['V_0']['u_real'] + typeBs['V_C']['u_real'] + typeBs['V_l']['u_real']
-    dataset[file]['Vduc'] = mean_v  # Adding Vduc (at t_av) to dataset
+    typeBs = all_typeBs.copy()  # reset dict of type-Bs
+    print(f'L166. Type Bs: {typeBs.keys()}\t ALL type Bs: {all_typeBs.keys()}')
+    if 'Dataproof' in dataset[filename]['make_model'] or dataset[filename]['sn'] == '1544':
+        # Scanner zero: don't include V_0 type-B
+        junk = typeBs.pop('V_0')
+        # Now, V_0 is not present in typeBs
+        print(f'L171. Type Bs: {typeBs.keys()}')
+        comb_typeBs = all_typeBs['V_f']['u_real'] + all_typeBs['V_L']['u_real'] + \
+                      all_typeBs['V_C']['u_real'] + all_typeBs['V_l']['u_real']
+    else:
+        comb_typeBs = all_typeBs['V_f']['u_real'] + all_typeBs['V_L']['u_real'] + \
+                      all_typeBs['V_C']['u_real'] + all_typeBs['V_l']['u_real'] + \
+                      all_typeBs['V_0']['u_real']
+    print(f"L178. Make_model: {dataset[filename]['make_model']}.\tType Bs: {typeBs.keys()}")
+    mean_v = mean_v_a + comb_typeBs
+    dataset[filename]['Vduc_A'] = mean_v_a  # Adding Vduc (at t_av, Type A only) to dataset
+    dataset[filename]['Vduc'] = mean_v  # Adding Vduc (at t_av, Types A & B) to dataset
     mean_v_k = GTC.rp.k_factor(mean_v.df)
     mean_v_expu = mean_v_k * mean_v.u
 
     # Mean slope of pos and neg data:
     mean_drift_a = (m_pos_a + m_neg_a) / 2
-    dataset[file]['drift'] = mean_drift_a  # Adding mean drift to dataset
+    dataset[filename]['drift'] = mean_drift_a  # Adding mean drift to dataset
 
     # Predicted values at start (i.e. t = 0, NOT at t_av):
     V_pos_0_a = slope_pos_a * (0 - t_av) + intercept_pos_a
@@ -176,15 +192,15 @@ for file in filenames:  # Each file
 
     # Thermal offset at t = 0:
     th_offset_0_a = (V_pos_0_a + V_neg_0_a) / 2
-    dataset[file]['offset_0'] = th_offset_0_a
+    dataset[filename]['offset_0'] = th_offset_0_a
 
     # Thermal offset at t_av:
     th_offset_av_a = (c_pos_a + c_neg_a) / 2
-    dataset[file]['offset_tav'] = th_offset_av_a
+    dataset[filename]['offset_tav'] = th_offset_av_a
 
     print(f'\n\tPos V(t=0) = {V_pos_0_a}')
     print(f'\tNeg V(t=0) = {V_neg_0_a}')
-    print(f'\tMean V (at t_av) = {mean_v_a}')
+    print(f'\tMean V (at t_av, Type A only) = {mean_v_a}')
     print(f'\tMean V (Type A & Type B, at t_av) = {mean_v}')
     print(f'\tMean drift = {mean_drift_a:3e} V/min')
     print(f'\tThermal_offset (t=0) = {th_offset_0_a:3e}')
@@ -192,19 +208,19 @@ for file in filenames:  # Each file
 
     if db_write:
         # Write to "Results" table.
-        sn_2_make_model = Z_fns.SN_2_MAKE_MODEL
-        headings = 'Filename,Archive,Date_Time,Make_Model,Serial_Num,Tap_Name,Tap_Value,Scanner_Ch,Power_Stat,' \
+        # sn_2_make_model = Z_fns.SN_2_MAKE_MODEL
+        headings = 'Filename,Archive,Date_Time,Make_Model,Ser_Num,Tap_Name,Tap_Value,Scanner_Ch,Power_Stat,' \
                    'Vduc,Unoise,Vcsu,Vdof,Vk,V_ExpU,' \
                    'Offset,Offset_u,Offset_df,' \
                    'Slope,Slope_u,Slope_df'
         d_t = file_data['date_time']
-        make_mod = sn_2_make_model[file_data['serial_num']]
-        s_n = file_data['serial_num']
+        make_mod = dataset[filename]['make_model']  # sn_2_make_model[file_data['serial_num']]
+        s_n = dataset[filename]['sn']  # file_data['serial_num']
         tap_n = file_data['tap_name']
         tap_v = file_data['tap_v']
-        scan_ch = dataset[file]['scanner_ch']
-        pow_stat = dataset[file]['pow_stat']
-        values = f"'{file}','{zip_dir}','{d_t}','{make_mod}','{s_n}','{tap_n}',{tap_v},{scan_ch},{pow_stat}," \
+        scan_ch = dataset[filename]['scanner_ch']
+        pow_stat = dataset[filename]['pow_stat']
+        values = f"'{filename}','{zip_dir}','{d_t}','{make_mod}','{s_n}','{tap_n}',{tap_v},{scan_ch},{pow_stat}," \
                  f"{mean_v.x},{mean_v_a.u},{mean_v.u},{mean_v.df},{mean_v_k},{mean_v_expu}," \
                  f"{th_offset_av_a.x},{th_offset_av_a.u},{th_offset_av_a.df}," \
                  f"{mean_drift_a.x},{mean_drift_a.u},{mean_drift_a.df}"
@@ -216,11 +232,11 @@ for file in filenames:  # Each file
         headings = 'Filename,Type_B_Id'
         for B_key in typeBs.keys():
             B_id = typeBs[B_key]['id']
-            values = f"'{file}',{B_id}"
+            values = f"'{filename}',{B_id}"
             query = f"INSERT OR REPLACE INTO TypeB_Results ({headings}) VALUES ({values});"
             curs.execute(query)
 
-    # Budget for mean V:
+    # Budget for mean_v_a:
     u_components = [c_pos_a, c_neg_a]
     print(f'Budget for mean voltage:\nQUANTITY    \tSTD U.  \tDOF \tSENS.   \tCONTRIB (mean_V).')
     sum_comp_sq = 0  # Track variances
@@ -256,25 +272,25 @@ for file in filenames:  # Each file
         print(line)
     print(f'\tTotal std uncert = {math.sqrt(sum_comp_sq):.3g}')
 
-# ------- COMBINED RESULT ------- :
-Vduc_all = [dataset[k]['Vduc'] for k in filenames]  # List of Vduc's (1 per file)
+# ------- COMBINED RESULT (ALL .CSV FILES)------- :
+Vduc_all_A = [dataset[k]['Vduc_A'] for k in filenames]  # List of Vduc's (type A only, 1 per file)
 
 '''
 Using GTC.fn.mean() here because we want to propagate the uncertainties of the inputs through the averaging formula.
 If we used GTC.ta.estimate(), that would throw away this info (and dof).
 '''
-Vduc_tab = GTC.result(GTC.fn.mean(Vduc_all), 'Vduc')  # (don't use GTC.ta.estimate() here!)
-# Vduc_tab = GTC.result(GTC.ta.estimate(Vduc_all), 'Vduc')
-
-# Vduc = Vduc_ta + V_f + V_L + V_0  # Type A and Type B. + V_C + V_l
+Vduc_tab = GTC.result(GTC.fn.mean(Vduc_all_A) + comb_typeBs, 'Vduc')
 
 print('\n------------------- SUMMARY ----------------------\n')
 print(f'All results drawn from:\n{dataset["zip"]}')
 print(f'\nMean voltage (combined) = {Vduc_tab}')
 
 # Budget for combined results (t=t_av):
-u_components = [typeBs['V_f']['u_real'], typeBs['V_L']['u_real'], typeBs['V_0']['u_real'],
-                typeBs['V_C']['u_real'], typeBs['V_l']['u_real']]
+# u_components = [typeBs['V_f']['u_real'], typeBs['V_L']['u_real'], typeBs['V_0']['u_real'],
+#                 typeBs['V_C']['u_real'], typeBs['V_l']['u_real']]
+for item in typeBs.keys():
+    print(typeBs[item])
+u_components = [typeBs[item]['u_real'] for item in typeBs.keys()]  # list of ureals
 print(f'\nBudget for combined results (t=t_av; n={len(filenames)}):'
       f'\nQUANTITY    \tSTD U.  \tDOF \tSENS.   \tCONTRIB (mean V, combined).')
 sum_comp_sq = 0  # Track variances
