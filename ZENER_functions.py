@@ -3,7 +3,7 @@ import zipp  # Needed because of issue 44638 in zipfile.Path
 import datetime as dt
 import sqlite3
 
-
+DT_FMT = '%Y-%m-%d %H:%M:%S'
 DB_DIR = r'C:\Users\t.lawson\Callaghan Innovation\ORG-MSL [MSL] - ' \
          r'Electricity\Ongoing\DCVolt\01 PJVS\04 Measurements\ZENER.db'
 DC_CHK_STATUS = {'FALSE': 1, 'TRUE': 0}
@@ -134,12 +134,15 @@ def read_raw_data():
         # Each item in lines_list is a string representing each row.
         # Each comma-separated sub-string in a 'row string' represents a cell value.
         make_model_sn = lines_list[1].split('|')  # Cell A2
-        # print(f'\nmake_model_sn: {lines_list}')
         make = make_model_sn[0].strip()
         model = make_model_sn[1].strip().split()[0]
         make_model = ' '.join([make, model])
         sn = make_model_sn[2].strip()
-        all_data[file] = {'make_model': make_model, 'sn': sn, 'scanner_ch': 0, 'pow_stat': 0,
+        row3 = lines_list[2].split(',')
+        tap_name = row3[0].rstrip('*:')  # cell A3
+        tap_v = float(row3[1].rstrip(' V'))  # cell B3
+        all_data[file] = {'make_model': make_model, 'sn': sn, 'tap_name': tap_name, 'tap_V': tap_v,
+                          'scanner_ch': 0, 'pow_stat': 0,
                           'data_pos1': {'Vpjvs': 0.0, 'DC_chk_slope': 0.0, 'DC_chk_OK': '',
                                         'pol': 1, 't': [], 'Vdvm': []},
                           'data_neg1': {'Vpjvs': 0.0, 'DC_chk_slope': 0.0, 'DC_chk_OK': '',
@@ -153,6 +156,9 @@ def read_raw_data():
         for line in lines_list:  # List of strings (lines from .csv file)
             row = line.split(',')  # List of individual items (equivalent to individual cell entries of one .csv row)
             if len(row) <= 2:  # Skip header and empty rows
+                if row[0] == 'ZENERcal ZENER:':
+                    timestamp_dt = dt.datetime.strptime(row[1], '%d/%m/%Y %I:%M:%S %p')
+                    all_data[file]['date_time'] = dt.datetime.strftime(timestamp_dt, DT_FMT)
                 if row[0] == 'Scanner channel:':  # ... except these!
                     all_data[file]['scanner_ch'] = int(row[1].split('-')[1].strip('Ch.'))
                 if row[0] == 'Zener power:':  # Possible values: 'POWER ON', 'POWER OFF', 'RF', 'no RF'
