@@ -74,9 +74,9 @@ for typeB, label in type_B_labels.items():
                      'u_real': GTC.ureal(row[3], row[4], row[5], type_B_labels[typeB])}
 
 for filename in filenames:  # Each file
-    file_data = Z_fns.parse_filename(filename)
+    data_from_filename = Z_fns.parse_filename(filename)
     print(f'\n____ {filename} ____\n')
-    for key, value in file_data.items():
+    for key, value in data_from_filename.items():
         print(f'\t{key}: {value}')
     dataset_length = len(dataset[filename]['data_pos1']['t'] +
                          dataset[filename]['data_neg1']['t'] +
@@ -87,14 +87,14 @@ for filename in filenames:  # Each file
     if db_write:
         # Write to "RawMeas" table.
         headings = 'Filename,Polarity,t_mins,Vpjvs,Vduc,Vduc_resid,DC_chk_slope, DC_chk_OK'
-        V_nom = file_data['tap_v']
+        V_nom = dataset[filename]['tap_V']  # data_from_filename['tap_v']
         for reversal_block in ('data_pos1', 'data_neg1', 'data_pos2', 'data_neg2'):  # dataset[file].keys()
             print(reversal_block)
             pol = dataset[filename][reversal_block]['pol']
             V_pjvs = dataset[filename][reversal_block]['Vpjvs']
             DC_chk_slope = dataset[filename][reversal_block]['DC_chk_slope']
             DC_chk_OK = dataset[filename][reversal_block]['DC_chk_OK']
-            # print(f'{reversal_block}: Vpjvs={V_pjvs}, DC_chk_slope={DC_chk_slope} uV/mA, DC_chk_OK={DC_chk_OK}.')
+
             # Create list of (t, Vdvm) pairs:
             for t, Vdvm in zip(dataset[filename][reversal_block]['t'], dataset[filename][reversal_block]['Vdvm']):
                 V_duc = V_pjvs - Vdvm
@@ -213,11 +213,11 @@ for filename in filenames:  # Each file
                    'Vduc,Unoise,Vcsu,Vdof,Vk,V_ExpU,' \
                    'Offset,Offset_u,Offset_df,' \
                    'Slope,Slope_u,Slope_df'
-        d_t = file_data['date_time']
+        d_t = dataset[filename]['date_time']  # data_from_filename['date_time']
         make_mod = dataset[filename]['make_model']  # sn_2_make_model[file_data['serial_num']]
-        s_n = dataset[filename]['sn']  # file_data['serial_num']
-        tap_n = file_data['tap_name']
-        tap_v = file_data['tap_v']
+        s_n = dataset[filename]['sn']
+        tap_n = dataset[filename]['tap_name']  # data_from_filename['tap_name']
+        tap_v = dataset[filename]['tap_V']  # data_from_filename['tap_v']
         scan_ch = dataset[filename]['scanner_ch']
         pow_stat = dataset[filename]['pow_stat']
         values = f"'{filename}','{zip_dir}','{d_t}','{make_mod}','{s_n}','{tap_n}',{tap_v},{scan_ch},{pow_stat}," \

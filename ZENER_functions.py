@@ -80,7 +80,6 @@ def select_raw_files(zip_archive):
             filedata = parse_filename(item)
             ser_num = filedata['serial_num']
             tap_name = filedata['tap_name']
-            # ser_num, tap_name = parse_filepath(item)
             ser_nums.append(ser_num)
             taps.append(tap_name)
             print(f'Serial num = {ser_num}. Tap name = {tap_name}')
