@@ -4,15 +4,8 @@ import datetime as dt
 import sqlite3
 
 
-DIR = 'C:/Users/t.lawson/Callaghan Innovation/ORG-MSL [MSL] - Electricity/Quality/TECHPROC/' \
-      'E046- NZ DCV including JV/Traceability'
-
-RAW_DIR = 'C:/Users/t.lawson/Callaghan Innovation/ORG-MSL [MSL] - Electricity/Ongoing/DCVolt/01 PJVS/04 Measurements/' \
-          'ZENERcal/ZENERcal_data/zener/2024_11(Nov.)/19_(Tue)/RAW-data-241119-0823.zip/2024_11(Nov.)/19_(Tue)/'
-
-ZIP_DIR ='C:/Users/t.lawson/Callaghan Innovation/ORG-MSL [MSL] - Electricity/Ongoing/DCVolt/01 PJVS/04 Measurements/' \
-          'ZENERcal/ZENERcal_data/zener/2024_11(Nov.)/19_(Tue)/RAW-data-241119-0823.zip'
-
+DB_DIR = r'C:\Users\t.lawson\Callaghan Innovation\ORG-MSL [MSL] - ' \
+         r'Electricity\Ongoing\DCVolt\01 PJVS\04 Measurements\ZENER.db'
 DC_CHK_STATUS = {'FALSE': 1, 'TRUE': 0}
 POW_STAT = {'ON': 1, 'OFF': 0, 'RF': -1}
 SN_2_MAKE_MODEL = {'5103': 'Fluke 732B',
@@ -27,32 +20,54 @@ SN_2_MAKE_MODEL = {'5103': 'Fluke 732B',
                    }
 
 
+def db_connect():
+    # Connect to ZENER database:
+    db_connection = sqlite3.connect(DB_DIR)
+    return db_connection
+
+
 def fix_scanner_tap_name(token_lst):
     ch_num = int(token_lst[1].lstrip('ch'))
     return f'ch{ch_num:02d}'
 
-def parse_filepath(filepath):
+
+def parse_filename(s):
     """
-    Parse filepath for Serial num, tap name
-    :param filepath: (string) e.g.: '2024_06(Jun.)/07_(Fri)/5103_10V_10V_240607-0915.csv' or
-    2024_11(Nov.)/14_(Thu)/'1544_ch1_zero_0V_241114-1154.csv'
-    :return: (serial num, tap_name), e.g.: ('5103', '10V')
+    This function extracts all available info, contained in the run's filename.
+    Parses a filename string and returns a dictionary holding zener reference info.
+    :param s: (string) A .csv filename holding raw ZENERcal results. Each filename is of the form:
+               'ssss_TTT_VVV_yymmdd-HHSS' where 'ssss' is the last 4 digits of the zener serial-number;
+               'TTT' is the tap name; 'VVV' is the tap voltage and 'yymmdd-HHSS' is the date:
+                (year, month, date, hour, second).
+                NOTE: The ZENERcal user must avoid using '_'s within descriptors for serial numbers or tap names
+                as this character is reserved as a delimiter between types of information!
+    :return: (dict) A dictionary that holds the serial number, tap name, tap voltage and date-time.
     """
-    file = filepath.split('/')[-1]  # E.g.: '5103_10V_10V_240607-0915.csv' or '1544_ch1_zero_0V_241114-1154.csv'
-    fileparts = file.split('_')  # E.g.: ['5103', '10V', '10V' '240607-0915.csv']
-    ser_num = fileparts[0]
-    if fileparts[2] == 'zero' or fileparts[3] == '0V':  # Scanner zero measurements
-        tap_name = fix_scanner_tap_name(fileparts)  # E.g.: 'ch1_zero' --> 'ch01'
-        # tap_name = '-'.join(fileparts[1:3])
-    else:
-        tap_name = fileparts[1]
-    return ser_num, tap_name
+    file_data = {}  # dict to hold file info
+    path_components = s.split('/')  # s = path_1/path_2/filename
+    filename = path_components[-1]
+    filename_components = filename.split('_')  # =[<sn>,<tap>,<tap-V>,<datetime>]
+    file_data['serial_num'] = filename_components[0][-4:]  # last 4 chars
+    if filename_components[2] == 'zero':  # This is a scanner channel zero (tap name includes '_'!)
+        file_data['tap_name'] = fix_scanner_tap_name(filename_components)  # '-'.join(filename_components[1:3])
+        tap_v_str = filename_components[3]
+        timestamp = dt.datetime.strptime(filename_components[4].rstrip('.csv'), '%y%m%d-%H%M')
+    elif filename_components[1] == 'tap1':  # Calibrator default tap name
+        # Set tap_name to match tap-voltage string
+        file_data['tap_name'] = filename_components[2]
+    else:  # Typical zener reference
+        file_data['tap_name'] = filename_components[1]
+        tap_v_str = filename_components[2]
+        timestamp = dt.datetime.strptime(filename_components[3].rstrip('.csv'), '%y%m%d-%H%M')
+    file_data['tap_v'] = float(tap_v_str.rstrip('V').replace(',', '.'))
+    file_data['date_time'] = timestamp  # String representation of a datetime object
+    return file_data
 
 
 def select_raw_files(zip_archive):
     """
-    Display a list of available [serial num, tap] combinations, derived from .csv files. Compile a nested dictionary
-    containing lists of files keyed by serial num, then tap.
+    Display a list of available [serial num, tap] combinations, derived from .csv files.
+    Compile a nested dictionary containing lists of files keyed by serial num, then tap.
     Prompt the user to select a subset of .csv files, based on [serial num, tap] choice.
     :param zip_archive: a zipfile archive object
     :return: list of strings
@@ -62,7 +77,10 @@ def select_raw_files(zip_archive):
     taps = []
     for item in zip_archive.namelist():  # list of all archived items
         if item.endswith('.csv'):  # Restrict to .csv (not .ini)
-            ser_num, tap_name = parse_filepath(item)
+            filedata = parse_filename(item)
+            ser_num = filedata['serial_num']
+            tap_name = filedata['tap_name']
+            # ser_num, tap_name = parse_filepath(item)
             ser_nums.append(ser_num)
             taps.append(tap_name)
             print(f'Serial num = {ser_num}. Tap name = {tap_name}')
@@ -156,45 +174,3 @@ def read_raw_data():
                 break  # Nothing useful beyond this row
 
     return all_data, file_list, zip_dir
-
-
-def parse_filename(s):
-    """
-    This function extracts all available info, contained in the run's filename.
-    Parses a filename string and returns a dictionary holding zener reference info.
-    :param s: (string) A .csv filename holding raw ZENERcal results. Each filename is of the form:
-               'ssss_TTT_VVV_yymmdd-HHSS' where 'ssss' is the last 4 digits of the zener serial-number;
-               'TTT' is the tap name; 'VVV' is the tap voltage and 'yymmdd-HHSS' is the date:
-                (year, month, date, hour, second).
-                NOTE: The ZENERcal user must avoid using '_'s within descriptors for serial numbers or tap names
-                as this character is reserved as a delimiter between types of information!
-    :return: (dict) A dictionary that holds the serial number, tap name, tap voltage and date-time.
-    """
-    file_data = {}  # dict to hold file info
-    path_components = s.split('/')  # s = path_1/path_2/filename
-    filename = path_components[-1]
-    filename_components = filename.split('_')  # =[<sn>,<tap>,<tap-V>,<datetime>]
-    file_data['serial_num'] = filename_components[0][-4:]  # last 4 chars
-    if filename_components[2] == 'zero':  # This is a scanner channel zero (tap name includes '_'!)
-        ch_num = int(filename_components[1].lstrip('ch'))
-        file_data['tap_name'] = f'ch{ch_num:02d}'  # '-'.join(filename_components[1:3])
-        tap_v_str = filename_components[3]
-        timestamp = dt.datetime.strptime(filename_components[4].rstrip('.csv'), '%y%m%d-%H%M')
-    elif filename_components[1] == 'tap1':
-        # Set tap_name to match tap-voltage string
-        file_data['tap_name'] = filename_components[2]
-    else:  # Typical zener reference
-        file_data['tap_name'] = filename_components[1]
-        tap_v_str = filename_components[2]
-        timestamp = dt.datetime.strptime(filename_components[3].rstrip('.csv'), '%y%m%d-%H%M')
-    file_data['tap_v'] = float(tap_v_str.rstrip('V').replace(',', '.'))
-    file_data['date_time'] = timestamp  # String representation of a datetime object
-    return file_data
-
-
-def db_connect():
-    # Connect to Resistors database:
-    db_path = r'C:\Users\t.lawson\Callaghan Innovation\ORG-MSL [MSL] - ' \
-                  r'Electricity\Ongoing\DCVolt\01 PJVS\04 Measurements\ZENER.db'
-    db_connection = sqlite3.connect(db_path)
-    return db_connection
