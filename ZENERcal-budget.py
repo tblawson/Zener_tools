@@ -11,43 +11,7 @@ serial number (last 4 digits).
     29/08/2025.
 """
 
-# These values aren't needed if not applying a gain correction.
-# GAIN_DVM_POS = GTC.ureal(0.99980004, 1.6e-7 / 2.0, GTC.rp.k_to_dof(2.0), 'dvm_gain_pos')  # S22140(2023) s/n 518
-# GAIN_DVM_NEG = GTC.ureal(1.00020004, 1.6e-7 / 2.0, GTC.rp.k_to_dof(2.0), 'dvm_gain_neg')  # S22140(2023) s/n 518
-
-
-# def apply_gain(v):
-#     """
-#     THIS FUNCTION ISN'T REALLY NEEDED SINCE THE EFFECT ON THE FINAL RESULT IS NEGLIGIBLE (~1E-6 nV)
-#     Correct dvm gain and calculate reference voltage
-#     :param v: DVM voltage, V (float)
-#     :return: Corrected voltage, V (ureal)
-#     """
-#     if v >= 0:   # positive polarity
-#         return GTC.result(v/GAIN_DVM_POS, 'v_pos_duc')
-#     else:  # negative polarity
-#         return GTC.result(v/GAIN_DVM_NEG, 'v_neg_duc')
-#
-#
-# def get_fit(t, v, func='ols_a'):
-#     """
-#     THIS FUNCTION ISN'T NEEDED IF ONLY USING ORDINARY LEAST SQUARES
-#     Apply an x_y fit of the data t versus v, using the fitting function func.
-#     :param t: (list of floats) x data.
-#     :param v: (list of ureal) y data.
-#     :param func: (string) Descriptor for the fitting function. 'xxx_a' uses a type-A line fit; 'xxx_b' uses a type-B.
-#     :return: A GTC line-fit object.
-#     """
-#     v_uncs = [i.u for i in v]
-#     v_vals = [i.x for i in v]
-#
-#     FIT_FNS = {'ols_a': GTC.ta.line_fit(t, v_vals), 'ols_b': GTC.tb.line_fit(t, v),
-#                'wls_a': GTC.ta.line_fit_wls(t, v_vals, v_uncs), 'wls_b': GTC.tb.line_fit_wls(t, v)}
-#
-#     return FIT_FNS[func]  # Access fit params with .a_b parameter of returned fit object
-
-
-# ___________MAIN SCRIPT________________
+# Access data, based on user selections:
 dataset, filenames, zip_dir = Z_fns.read_raw_data()
 
 # Connect to Resistors database:
@@ -55,7 +19,7 @@ db_connection = Z_fns.db_connect()
 curs = db_connection.cursor()
 
 db_write = False  # Default behaviour is to NOT write to the database.
-if input('Write to ZENER.db database (y,n)? ') == 'y':
+if input('\nWrite to ZENER.db database (y,n)? ') == 'y':
     db_write = True
 
 # Type B's:
@@ -76,13 +40,15 @@ for typeB, label in type_B_labels.items():
 for filename in filenames:  # Each file
     data_from_filename = Z_fns.parse_filename(filename)
     print(f'\n____ {filename} ____\n')
-    for key, value in data_from_filename.items():
-        print(f'\t{key}: {value}')
+
+    print(f"\t{data_from_filename['serial_num']} renamed {dataset[filename]['sn']}\n"
+          f"\t{data_from_filename['tap_name']} renamed {dataset[filename]['tap_name']}")
+
     dataset_length = len(dataset[filename]['data_pos1']['t'] +
                          dataset[filename]['data_neg1']['t'] +
                          dataset[filename]['data_pos2']['t'] +
                          dataset[filename]['data_neg2']['t'])
-    print(f'Dataset length: {dataset_length}')
+    print(f'\nDataset length: {dataset_length}')
 
     if db_write:
         # Write to "RawMeas" table.
@@ -101,7 +67,7 @@ for filename in filenames:  # Each file
                 V_duc_resid = V_duc - V_nom * pol  # Correct Vnom for polarity!
                 values = f"'{filename}',{pol},{t},{V_pjvs},{V_duc},{V_duc_resid},{DC_chk_slope},'{DC_chk_OK}'"
                 query = f"INSERT OR REPLACE INTO RawMeas ({headings}) VALUES ({values});"
-                print(f"Writing query:\t{query}")
+                #print(f"Writing query:\t{query}")
                 curs.execute(query)
 
     # Times: Don't care about the DC check info here, so consolidate time data by polarity.
@@ -163,19 +129,19 @@ for filename in filenames:  # Each file
     # Intercepts (+,-) both occur at t = t_av (rel_t_neg = rel_t_pos = 0):
     mean_v_a = (c_pos_a - c_neg_a) / 2
     typeBs = all_typeBs.copy()  # reset dict of type-Bs
-    print(f'L166. Type Bs: {typeBs.keys()}\t ALL type Bs: {all_typeBs.keys()}')
-    if 'Dataproof' in dataset[filename]['make_model'] or dataset[filename]['sn'] == '1544':
+    # print(f'L166. Type Bs: {typeBs.keys()}\t ALL type Bs: {all_typeBs.keys()}')
+    if '320' in dataset[filename]['make_model'] or dataset[filename]['sn'] == '1544':
         # Scanner zero: don't include V_0 type-B
         junk = typeBs.pop('V_0')
         # Now, V_0 is not present in typeBs
-        print(f'L171. Type Bs: {typeBs.keys()}')
+        # print(f'L171. Type Bs: {typeBs.keys()}')
         comb_typeBs = all_typeBs['V_f']['u_real'] + all_typeBs['V_L']['u_real'] + \
                       all_typeBs['V_C']['u_real'] + all_typeBs['V_l']['u_real']
     else:
         comb_typeBs = all_typeBs['V_f']['u_real'] + all_typeBs['V_L']['u_real'] + \
                       all_typeBs['V_C']['u_real'] + all_typeBs['V_l']['u_real'] + \
                       all_typeBs['V_0']['u_real']
-    print(f"L178. Make_model: {dataset[filename]['make_model']}.\tType Bs: {typeBs.keys()}")
+    # print(f"L178. Make_model: {dataset[filename]['make_model']}.\tType Bs: {typeBs.keys()}")
     mean_v = mean_v_a + comb_typeBs
     dataset[filename]['Vduc_A'] = mean_v_a  # Adding Vduc (at t_av, Type A only) to dataset
     dataset[filename]['Vduc'] = mean_v  # Adding Vduc (at t_av, Types A & B) to dataset
@@ -288,8 +254,8 @@ print(f'\nMean voltage (combined) = {Vduc_tab}')
 # Budget for combined results (t=t_av):
 # u_components = [typeBs['V_f']['u_real'], typeBs['V_L']['u_real'], typeBs['V_0']['u_real'],
 #                 typeBs['V_C']['u_real'], typeBs['V_l']['u_real']]
-for item in typeBs.keys():
-    print(typeBs[item])
+# for item in typeBs.keys():
+# print(typeBs[item])
 u_components = [typeBs[item]['u_real'] for item in typeBs.keys()]  # list of ureals
 print(f'\nBudget for combined results (t=t_av; n={len(filenames)}):'
       f'\nQUANTITY    \tSTD U.  \tDOF \tSENS.   \tCONTRIB (mean V, combined).')
