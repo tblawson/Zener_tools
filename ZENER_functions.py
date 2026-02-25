@@ -46,9 +46,9 @@ def parse_filename(s):
     f_parts = filename.split('_')  # [<sn>,<tap>,<tap-V>,<datetime>]
     file_info['serial_num'] = f_parts[0]  # [-4:]  # last 4 chars
     if len(f_parts) > 4:  # This is a scanner channel zero (tap name includes '_'!)
-        file_info['tap_name'] = '-'.join(f_parts[1:3])  # fix_scanner_tap_name(f_parts)
+        file_info['tap_name'] = '-'.join(f_parts[1:3])
     else:  # Typical zener reference
-        file_info['tap_name'] = f_parts[1]
+        file_info['tap_name'] = f_parts[1]  # Exactly as it appears in the filename
     return file_info
 
 
@@ -126,7 +126,7 @@ def read_raw_data():
     :return: A dict containing all raw V-readings, keyed by filename, for one or more files.
     """
 
-    zip_dir = input('Enter file path for zip archive:\n')
+    zip_dir = input('Enter file path for zip archive (upto & including ".zip"):\n')
     all_data = {'zip': zip_dir}  # Contains all data for each of several.csv files
     zip_arch = zf.ZipFile(zip_dir, 'r')  # Create a zipfile archive object, to access zip'd files
     file_list = select_raw_files(zip_arch)  # A list of .csv file names for one sn/tap combo.
@@ -152,12 +152,12 @@ def read_raw_data():
         # Each comma-separated sub-string in a 'row string' represents a cell value.
 
         # date_time:
-        time_str = lines_list[0].split(',')[1]  # Cell B1
+        time_str = lines_list[0].split(',')[1]  # Cell B1 of csv file
         timestamp_dt = dt.datetime.strptime(time_str, '%d/%m/%Y %I:%M:%S %p')
         all_data[file]['date_time'] = dt.datetime.strftime(timestamp_dt, DT_FMT)
 
         # make, model, sn:
-        make_model_sn = lines_list[1].split('|')  # Cell A2
+        make_model_sn = lines_list[1].split('|')  # Cell A2 of csv file
         make = make_model_sn[0].strip()
         model = make_model_sn[1].strip().split()[0]
         make_model = ' '.join([make, model])
@@ -170,10 +170,12 @@ def read_raw_data():
         all_data[file]['sn'] = sn
 
         # tap_name, tap_V:
+        # Note that the tap name in cell A3 of the csv file uses a '.' for decimal separator
+        # (unlike the ',' in the filename).
         row3 = lines_list[2].split(',')  # tap name & voltage
-        tap_v = float(row3[1].rstrip(' V'))  # cell B3
+        tap_v = float(row3[1].rstrip(' V'))  # cell B3 of csv file
         all_data[file]['tap_V'] = tap_v
-        tap_name = fix_tap_name(row3[0])  # cell A3
+        tap_name = fix_tap_name(row3[0])  # cell A3 of csv file
         if 'tap' in tap_name:
             tap_name = f'{tap_v}V'  # Rename non-descriptive calibrator tap after the output voltage setting.
         all_data[file]['tap_name'] = tap_name
