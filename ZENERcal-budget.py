@@ -263,5 +263,5 @@ print(f'\tTotal Exp uncert = {Exp_U:.3g}, k = {cov_fact:.2f}')
 # Update database and tidy up:
 if db_write:
     db_connection.commit()
-    curs.close()
-    db_connection.close()
+curs.close()
+db_connection.close()
