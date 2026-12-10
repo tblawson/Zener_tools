@@ -2,10 +2,12 @@ import zipfile as zf
 import zipp  # Needed because of issue 44638 in zipfile.Path
 import datetime as dt
 import sqlite3
+import os
 
 DT_FMT = '%Y-%m-%d %H:%M:%S'
-DB_DIR = r'C:\Users\t.lawson\Callaghan Innovation\ORG-MSL [MSL] - ' \
-         r'Electricity\Ongoing\DCVolt\01 PJVS\04 Measurements\ZENER.db'
+# DB_DIR = (r'C:\Users\t.lawson\Callaghan Innovation\ORG-MSL [MSL] - Electricity\Ongoing\'
+#           r'DCVolt\01 PJVS\04 Measurements\ZENER.db')
+DB_DIR = r'DCVolt\01 PJVS\04 Measurements\ZENER.db'
 DC_CHK_STATUS = {'FALSE': 1, 'TRUE': 0}
 POW_STAT = {'ON': 1, 'OFF': 0, 'RF': -1, 'only': -1}
 SN_2_MAKE_MODEL = {'5103': 'Fluke 732B',
@@ -23,7 +25,10 @@ SCANNER_MK_MOD_ALIASES = ('DP320 short', 'DataProof 320B')
 
 def db_connect():
     # Connect to ZENER database:
-    db_connection = sqlite3.connect(DB_DIR)
+    # This makes the code user-agnostic:
+    ongoing_path = input("Full path for Electrical 'Ongoing' directory: ")
+    full_db_path = os.path.join(ongoing_path, DB_DIR)
+    db_connection = sqlite3.connect(full_db_path)
     return db_connection
 
 
