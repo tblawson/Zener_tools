@@ -78,8 +78,15 @@ for row in rows:
     times.append(time_days)
     vducs.append(GTC.ureal(row[2], row[3], row[4]))  # Vduc as a GTC.ureal
 
-# Most recent data timestamp. This will be the reference date for the prediction:
-t_last_days = times[-1]
+# We'll need to know the times (as str) of the 1st and last data points in the prediction data:
+t_first_days = times[0]
+t_first_dt = dt.datetime.fromtimestamp(t_first_days*86400)
+t_first_str = dt.datetime.strftime(t_first_dt, DT_FMT)
+
+# Most recent data timestamp will be the reference date for the prediction:
+t_last_days = times[-1]  # Days from epoch (float)
+t_last_dt = dt.datetime.fromtimestamp(t_last_days*86400)
+t_last_str = dt.datetime.strftime(t_last_dt, DT_FMT)
 
 # Set prediction date:
 p_date_str = input(f'\nPrediction date ({DT_EXAMPLE}) or "n" for now: ')
@@ -94,10 +101,10 @@ else:
 p_date_days = GTC.ureal(p_date.timestamp()/86400, DATE_U, DATE_DF)
 
 # Convert absolute times to relative times (ref to data end date):
-rel_times = [t-t_last_days for t in times]  # Relative to most recent data timestamp.
-ureal_rel_times = [GTC.ureal(t, DATE_U, DATE_DF) for t in rel_times]  # List of uncertain numbers
-t_vals = [t.x for t in ureal_rel_times]
-t_uncs = [t.u for t in ureal_rel_times]
+rel_times = [t-t_last_days for t in times]  # Relative to most recent data timestamp (in days).
+ureal_rel_times = [GTC.ureal(rt, DATE_U, DATE_DF) for rt in rel_times]  # List of uncertain numbers
+t_vals = [rt.x for rt in ureal_rel_times]
+t_uncs = [rt.u for rt in ureal_rel_times]
 v_vals = [v.x for v in vducs]
 v_uncs = [v.u for v in vducs]
 
@@ -142,10 +149,15 @@ if response == 'y':
     print('\nWriting prediction to database ...')
 
     # Write to Predictions table:
-    headings = 'Date, Make_Model, Ser_Num, Tap_Name, V, V_su, V_df, V_k, V_ExpU, Comment'
-    values = f"'{p_date_str}', '{make_model}', '{ser_num}', '{tap_name}', " \
-             f"{V_predict.x}, {V_predict.u}, {V_predict.df}, {V_predict_k}, {V_predict_ExpU}, '{comment}'"
+    headings = "Date, Make_Model, Ser_Num, Tap_Name, V, V_su, V_df, V_k, V_ExpU, Comment,"\
+               " Data_start, Data_end, Drift, Drift_unc, Drift_dof, Ref_t,"\
+               " V0, V0_unc, V0_dof"
+    values = f"'{p_date_str}', '{make_model}', '{ser_num}', '{tap_name}',"\
+             f" {V_predict.x}, {V_predict.u}, {V_predict.df}, {V_predict_k}, {V_predict_ExpU}, '{comment}',"\
+             f" '{t0_str}', '{t1_str}', {drift.x}, {drift.u}, {drift.df}, '{t_last_str}',"\
+             f" {V0.x}, {V0.u}, {V0.df}"
     query = f"INSERT OR REPLACE INTO Predictions ({headings}) VALUES ({values});"
+    print(query)
     curs.execute(query)
     db_connection.commit()  # Need database up-to-date at this point
 
